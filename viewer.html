@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ORX - OpenReview eXtractor Viewer</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; padding: 20px; line-height: 1.6; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        h1 { color: #333; margin-bottom: 20px; }
+        h2 { color: #555; margin: 20px 0 10px; border-bottom: 2px solid #ddd; padding-bottom: 5px; }
+        h3 { color: #666; margin: 15px 0 8px; }
+
+        .card { background: white; border-radius: 8px; padding: 20px; margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .stat-box { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; border-radius: 8px; text-align: center; }
+        .stat-box .number { font-size: 2em; font-weight: bold; }
+        .stat-box .label { font-size: 0.9em; opacity: 0.9; }
+
+        .paper-title { font-size: 1.4em; color: #2c3e50; margin-bottom: 10px; }
+        .meta { color: #666; font-size: 0.9em; margin-bottom: 5px; }
+        .keywords { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+        .keyword { background: #e3f2fd; color: #1976d2; padding: 4px 12px; border-radius: 15px; font-size: 0.85em; }
+        .abstract { background: #fafafa; padding: 15px; border-left: 4px solid #667eea; margin-top: 15px; }
+
+        .review { border-left: 4px solid #4caf50; }
+        .review.low { border-left-color: #f44336; }
+        .review.mid { border-left-color: #ff9800; }
+        .review-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .reviewer-id { font-weight: bold; color: #333; }
+        .scores { display: flex; gap: 10px; flex-wrap: wrap; }
+        .score { background: #f0f0f0; padding: 4px 10px; border-radius: 4px; font-size: 0.85em; }
+        .score.rating { background: #4caf50; color: white; font-weight: bold; }
+        .score.rating.low { background: #f44336; }
+        .score.rating.mid { background: #ff9800; }
+
+        .collapsible { cursor: pointer; user-select: none; }
+        .collapsible:hover { background: #f9f9f9; }
+        .collapsible::before { content: '▶ '; font-size: 0.8em; }
+        .collapsible.active::before { content: '▼ '; }
+        .content { display: none; padding: 15px 0; }
+        .content.show { display: block; }
+        .section { margin: 10px 0; }
+        .section-title { font-weight: bold; color: #555; margin-bottom: 5px; }
+        .section-content { white-space: pre-wrap; color: #333; background: #fafafa; padding: 10px; border-radius: 4px; }
+
+        .thread { margin-bottom: 20px; }
+        .thread-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 15px; background: #f8f9fa; border-radius: 8px 8px 0 0; border-bottom: 2px solid; cursor: pointer; }
+        .thread-header.Reviewer_76SK { border-color: #e91e63; }
+        .thread-header.Reviewer_SZW9 { border-color: #9c27b0; }
+        .thread-header.Reviewer_wy8Y { border-color: #2196f3; }
+        .thread-header.Reviewer_2hWE { border-color: #4caf50; }
+        .thread-comments { background: white; border-radius: 0 0 8px 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+
+        .comment { padding: 15px 20px; border-bottom: 1px solid #eee; }
+        .comment:last-child { border-bottom: none; }
+        .comment.authors { border-left: 3px solid #2196f3; margin-left: 0; }
+        .comment.reviewer { border-left: 3px solid #4caf50; background: #f0fff0; }
+        .comment.area_chair { border-left: 3px solid #9c27b0; }
+        .comment-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .author-badge { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 0.8em; color: white; }
+        .author-badge.authors { background: #2196f3; }
+        .author-badge.reviewer { background: #4caf50; }
+        .author-badge.area_chair { background: #9c27b0; }
+        .author-badge.other { background: #757575; }
+        .part-badge { background: #ff9800; color: white; padding: 2px 6px; border-radius: 3px; font-size: 0.75em; margin-left: 8px; }
+        .comment-title { font-weight: 600; color: #333; }
+        .comment-time { color: #999; font-size: 0.85em; }
+        .comment-content { white-space: pre-wrap; color: #444; margin-top: 10px; max-height: 300px; overflow-y: auto; }
+
+        .file-input { margin-bottom: 20px; }
+        .file-input input { padding: 10px; border: 2px dashed #ccc; border-radius: 8px; width: 100%; cursor: pointer; }
+        .file-input input:hover { border-color: #667eea; }
+
+        .empty { color: #999; font-style: italic; }
+        .rating-bar { display: flex; gap: 5px; margin-top: 10px; }
+        .rating-block { width: 40px; height: 20px; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: white; font-size: 0.75em; font-weight: bold; }
+
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+        .tab { padding: 10px 20px; background: #e0e0e0; border-radius: 8px; cursor: pointer; font-weight: 500; }
+        .tab.active { background: #667eea; color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        .thread-stats { font-size: 0.85em; color: #666; }
+        .expand-all { background: #667eea; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; margin-bottom: 15px; }
+        .expand-all:hover { background: #5a6fd6; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📄 ORX Viewer</h1>
+
+        <div class="file-input">
+            <input type="file" id="jsonFile" accept=".json" onchange="loadFile(event)">
+        </div>
+
+        <div id="content">
+            <p class="empty">请选择 JSON 文件或将文件拖放到上方区域</p>
+        </div>
+    </div>
+
+    <script>
+        let globalData = null;
+
+        function loadFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    globalData = JSON.parse(e.target.result);
+                    renderData(globalData);
+                } catch (err) {
+                    document.getElementById('content').innerHTML = `<p style="color:red">解析错误: ${err.message}</p>`;
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function getRatingClass(rating) {
+            if (rating >= 6) return '';
+            if (rating >= 5) return 'mid';
+            return 'low';
+        }
+
+        function getRatingColor(rating) {
+            if (rating >= 6) return '#4caf50';
+            if (rating >= 5) return '#ff9800';
+            return '#f44336';
+        }
+
+        function formatTime(timestamp) {
+            if (!timestamp) return '';
+            return new Date(timestamp).toLocaleString('zh-CN');
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '<span class="empty">无</span>';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function renderData(data) {
+            const { paper, reviews, discussion_threads, general_comments, meta_info } = data;
+
+            let html = '';
+
+            // Stats
+            const avgRating = meta_info?.review_summary?.avg_rating || 0;
+            html += `
+                <div class="stats">
+                    <div class="stat-box">
+                        <div class="number">${reviews?.length || 0}</div>
+                        <div class="label">Reviews</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="number">${avgRating.toFixed(1)}</div>
+                        <div class="label">平均评分</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="number">${meta_info?.num_comments || 0}</div>
+                        <div class="label">评论</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="number">${meta_info?.review_summary?.avg_confidence?.toFixed(1) || 0}</div>
+                        <div class="label">平均置信度</div>
+                    </div>
+                </div>
+            `;
+
+            // Tabs
+            html += `
+                <div class="tabs">
+                    <div class="tab active" onclick="switchTab('overview')">概览</div>
+                    <div class="tab" onclick="switchTab('threads')">讨论线程</div>
+                    <div class="tab" onclick="switchTab('reviews')">Reviews 详情</div>
+                </div>
+            `;
+
+            // Tab: Overview
+            html += `<div id="tab-overview" class="tab-content active">`;
+
+            // Paper info
+            if (paper) {
+                html += `
+                    <div class="card">
+                        <h2>论文信息</h2>
+                        <div class="paper-title">${escapeHtml(paper.title)}</div>
+                        <div class="meta">📌 ${escapeHtml(paper.primary_area)} | 🏷️ Submission #${paper.submission_number}</div>
+                        ${paper.tldr ? `<div class="meta"><strong>TL;DR:</strong> ${escapeHtml(paper.tldr)}</div>` : ''}
+                        <div class="keywords">
+                            ${(paper.keywords || []).map(k => `<span class="keyword">${escapeHtml(k)}</span>`).join('')}
+                        </div>
+                        ${paper.abstract ? `<div class="abstract">${escapeHtml(paper.abstract)}</div>` : ''}
+                        <div class="meta" style="margin-top:10px">
+                            ${paper.pdf_url ? `<a href="${paper.pdf_url}" target="_blank">📥 下载 PDF</a>` : ''}
+                            ${paper.supplementary_url ? ` | <a href="${paper.supplementary_url}" target="_blank">📎 支撑材料</a>` : ''}
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Rating distribution bar
+            if (reviews?.length) {
+                html += `<div class="card"><h3>评分分布</h3><div class="rating-bar">`;
+                reviews.sort((a, b) => b.rating - a.rating).forEach(r => {
+                    html += `<div class="rating-block" style="background:${getRatingColor(r.rating)}" title="${r.reviewer_id}">${r.rating}</div>`;
+                });
+                html += `</div></div>`;
+            }
+
+            // Quick review summary
+            html += `<h2>Reviews 概要</h2>`;
+            reviews?.forEach(r => {
+                const ratingClass = getRatingClass(r.rating);
+                html += `
+                    <div class="card review ${ratingClass}">
+                        <div class="review-header">
+                            <span class="reviewer-id">${escapeHtml(r.reviewer_id)}</span>
+                            <div class="scores">
+                                <span class="score rating ${ratingClass}">Rating: ${r.rating}</span>
+                                <span class="score">Confidence: ${r.confidence}</span>
+                            </div>
+                        </div>
+                        <div style="margin-top:10px;color:#555">${escapeHtml(r.summary?.substring(0, 300))}...</div>
+                    </div>
+                `;
+            });
+
+            html += `</div>`; // End overview tab
+
+            // Tab: Discussion Threads
+            html += `<div id="tab-threads" class="tab-content">`;
+            html += `<button class="expand-all" onclick="toggleAllThreads()">展开/折叠全部</button>`;
+
+            if (discussion_threads?.length) {
+                discussion_threads.forEach((thread, idx) => {
+                    const reviewerClass = thread.reviewer_id.replace(/\s/g, '_');
+                    const review = reviews?.find(r => r.reviewer_id === thread.reviewer_id);
+                    const ratingClass = review ? getRatingClass(review.rating) : '';
+
+                    html += `
+                        <div class="thread">
+                            <div class="thread-header ${reviewerClass}" onclick="toggleThread(${idx})">
+                                <div>
+                                    <strong>${thread.reviewer_id}</strong>
+                                    ${review ? `<span class="score rating ${ratingClass}" style="margin-left:10px">Rating: ${review.rating}</span>` : ''}
+                                </div>
+                                <div class="thread-stats">${thread.comments?.length || 0} 条讨论</div>
+                            </div>
+                            <div class="thread-comments" id="thread-${idx}" style="display:none">
+                    `;
+
+                    thread.comments?.forEach(c => {
+                        html += renderComment(c);
+                    });
+
+                    html += `</div></div>`;
+                });
+            }
+
+            // General comments
+            if (general_comments?.length) {
+                html += `<h3 style="margin-top:20px">通用评论</h3>`;
+                general_comments.forEach(c => {
+                    html += `<div class="card">${renderCommentInner(c)}</div>`;
+                });
+            }
+
+            html += `</div>`; // End threads tab
+
+            // Tab: Reviews Detail
+            html += `<div id="tab-reviews" class="tab-content">`;
+            reviews?.forEach((r, i) => {
+                const ratingClass = getRatingClass(r.rating);
+                html += `
+                    <div class="card review ${ratingClass}">
+                        <div class="review-header collapsible" onclick="toggleContent(this)">
+                            <span class="reviewer-id">${escapeHtml(r.reviewer_id)}</span>
+                            <div class="scores">
+                                <span class="score rating ${ratingClass}">Rating: ${r.rating}</span>
+                                <span class="score">Confidence: ${r.confidence}</span>
+                                <span class="score">Soundness: ${r.soundness}</span>
+                                <span class="score">Presentation: ${r.presentation}</span>
+                                <span class="score">Contribution: ${r.contribution}</span>
+                            </div>
+                        </div>
+                        <div class="content">
+                            <div class="section">
+                                <div class="section-title">Summary</div>
+                                <div class="section-content">${escapeHtml(r.summary)}</div>
+                            </div>
+                            <div class="section">
+                                <div class="section-title">✅ Strengths</div>
+                                <div class="section-content">${escapeHtml(r.strengths)}</div>
+                            </div>
+                            <div class="section">
+                                <div class="section-title">❌ Weaknesses</div>
+                                <div class="section-content">${escapeHtml(r.weaknesses)}</div>
+                            </div>
+                            <div class="section">
+                                <div class="section-title">❓ Questions</div>
+                                <div class="section-content">${escapeHtml(r.questions)}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            html += `</div>`; // End reviews tab
+
+            document.getElementById('content').innerHTML = html;
+        }
+
+        function renderComment(c) {
+            return `<div class="comment ${c.author_type}">${renderCommentInner(c)}</div>`;
+        }
+
+        function renderCommentInner(c) {
+            return `
+                <div class="comment-header">
+                    <div>
+                        <span class="author-badge ${c.author_type}">${c.author_type}</span>
+                        <span class="comment-title">${c.title ? escapeHtml(c.title) : c.author_id}</span>
+                        ${c.part_info ? `<span class="part-badge">${c.part_info}</span>` : ''}
+                    </div>
+                    <span class="comment-time">${formatTime(c.timestamp)}</span>
+                </div>
+                <div class="comment-content">${escapeHtml(c.content)}</div>
+            `;
+        }
+
+        function toggleContent(el) {
+            el.classList.toggle('active');
+            el.nextElementSibling.classList.toggle('show');
+        }
+
+        function toggleThread(idx) {
+            const el = document.getElementById(`thread-${idx}`);
+            el.style.display = el.style.display === 'none' ? 'block' : 'none';
+        }
+
+        function toggleAllThreads() {
+            const threads = document.querySelectorAll('[id^="thread-"]');
+            const allVisible = Array.from(threads).every(t => t.style.display !== 'none');
+            threads.forEach(t => t.style.display = allVisible ? 'none' : 'block');
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+        }
+
+        // Auto-load if extracted_output.json exists
+        fetch('extracted_output.json')
+            .then(r => r.json())
+            .then(data => { globalData = data; renderData(data); })
+            .catch(() => {});
+    </script>
+</body>
+</html>
